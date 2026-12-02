@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05060d">
+<meta name="description" content="Neon Drift — a browser-based 3D drift racing game built with Three.js.">
+<title>Neon Drift</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2305060d'/%3E%3Cpath d='M6 22l5-12h10l5 12z' fill='none' stroke='%2300e5ff' stroke-width='2.5'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": {
+    "three": "./vendor/three/build/three.module.js",
+    "three/addons/": "./vendor/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="game" aria-label="Game view"></canvas>
+<div id="speedfx"></div>
+
+<!-- ============ HUD ============ -->
+<div id="hud" class="hidden">
+  <!-- top-left: round minimap + status chips -->
+  <div class="tl">
+    <div class="mm" id="mm"><canvas id="minimap"></canvas></div>
+    <div class="chips">
+      <div class="chip"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 8v5l3 2M9 2.5h6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><b id="h-left">06:00</b><small>LEFT</small></div>
+      <div class="chip"><small>POSITION</small><b id="h-pos">1/6</b></div>
+    </div>
+  </div>
+
+  <!-- top-right: score, lap, pause, race time -->
+  <div class="tr">
+    <div class="row">
+      <div class="chip dark"><i class="coin"></i><b id="h-score">0</b></div>
+      <div class="chip"><small>LAP</small><b id="h-lap">1/3</b></div>
+      <button id="btn-pause" class="sq" aria-label="Pause"><i></i><i></i></button>
+    </div>
+    <div class="timebox"><small>RACE TIME</small><b id="h-time">00:00.00</b>
+      <span class="sub">LAP <b id="h-laptime">00:00.00</b> · BEST <b id="h-bestlap">--:--.--</b></span></div>
+    <div class="row mini">
+      <button id="t-cam" class="chip btn" aria-label="Change camera"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="currentColor" stroke-width="2.2"/></svg><span id="h-cam">Chase</span></button>
+      <button id="btn-sound" class="chip btn sound" aria-label="Toggle sound"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h4l5-4v13l-5-4H4z" fill="currentColor"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path class="slash" d="M3 3l18 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    </div>
+  </div>
+
+  <!-- bottom-centre: curved speed bar -->
+  <div class="speed"><canvas id="speedo"></canvas></div>
+
+  <!-- nitro (gas) button: ring fills with the gas level -->
+  <button id="nitro" class="nitro" aria-label="Nitro boost">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6v3l-1 1v2.2l2.4 1.6a2 2 0 0 1 .9 1.7V20a2 2 0 0 1-2 2H8.7a2 2 0 0 1-2-2v-8.5a2 2 0 0 1 .9-1.7L10 8.2V6L9 5z" fill="currentColor"/><path d="M12.8 11.5l-2.6 4h1.9l-.7 3 2.9-4.3h-1.9z" fill="#07131c"/></svg>
+    <span id="gas-pct">0</span>
+  </button>
+
+  <div id="drift" class="hidden">
+    <div class="d-row"><span class="d-lbl">DRIFT</span><span id="d-mult">×1</span></div>
+    <div id="d-points">+0</div>
+    <div class="d-track"><div id="d-bar"></div></div>
+  </div>
+  <div id="toasts"></div>
+  <div id="msg" class="hidden"></div>
+  <div id="countdown" class="hidden"></div>
+</div>
+
+<!-- ============ Touch controls ============ -->
+<div id="touch" class="hidden">
+  <div class="t-left">
+    <button data-ctl="left" class="rbtn" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8z" fill="currentColor"/></svg></button>
+    <button data-ctl="right" class="rbtn" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8z" fill="currentColor"/></svg></button>
+  </div>
+  <div class="t-right">
+    <button data-ctl="hand" class="rbtn small" aria-label="Handbrake / drift">DRIFT</button>
+    <button data-ctl="brake" class="pedal brake" aria-label="Brake"><span></span><span></span><span></span></button>
+    <button id="t-accel" data-ctl="accel" class="pedal accel" aria-label="Accelerate (double-tap to boost)"><svg viewBox="0 0 40 52"><path d="M6 20l14-12 14 12M6 32l14-12 14 12M6 44l14-12 14 12" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+</div>
+
+<!-- ============ Menu ============ -->
+<section id="menu" class="overlay hidden">
+  <div class="card">
+    <div class="logo"><span>NEON</span><span class="accent">DRIFT</span></div>
+    <p class="tag">Slide through the night. Chain your drifts. Win the race.</p>
+    <div class="menu-grid">
+      <button id="btn-start" class="btn primary">START RACE</button>
+      <button id="btn-garage" class="btn">GARAGE · <span id="menu-car">KAZE 34</span></button>
+      <button id="btn-how" class="btn">HOW TO PLAY</button>
+    </div>
+    <div class="opts">
+      <label>Graphics
+        <select id="opt-quality">
+          <option value="high">High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
+        </select>
+      </label>
+      <label class="chk"><input id="opt-music" type="checkbox" checked><span>Music</span></label>
+      <label class="chk"><input id="opt-sfx" type="checkbox" checked><span>Sound FX</span></label>
+    </div>
+    <div class="best">BEST SCORE <b id="best-score">0</b></div>
+    <div class="keys-hint">WASD / Arrows · Space = handbrake · double-tap W = boost · C = camera · P = pause</div>
+  </div>
+</section>
+
+<!-- ============ Garage ============ -->
+<section id="garage" class="overlay hidden bottom">
+  <div class="garage-panel">
+    <button id="g-prev" class="arrow" aria-label="Previous car">◀</button>
+    <div class="g-info">
+      <div class="g-tag" id="g-tag">DRIFT COUPE</div>
+      <div class="g-name" id="g-name">KAZE 34</div>
+      <div class="g-desc" id="g-desc"></div>
+      <div class="g-stats">
+        <div><span>SPEED</span><i><b id="g-s0"></b></i></div>
+        <div><span>ACCEL</span><i><b id="g-s1"></b></i></div>
+        <div><span>GRIP</span><i><b id="g-s2"></b></i></div>
+        <div><span>DRIFT</span><i><b id="g-s3"></b></i></div>
+      </div>
+      <div class="g-dots" id="g-dots"></div>
+    </div>
+    <button id="g-next" class="arrow" aria-label="Next car">▶</button>
+  </div>
+  <button id="btn-garage-ok" class="btn primary g-ok">SELECT</button>
+</section>
+
+<!-- ============ How to play ============ -->
+<section id="how" class="overlay hidden">
+  <div class="card wide">
+    <h2>HOW TO PLAY</h2>
+    <div class="how-grid">
+      <div>
+        <h3>Desktop</h3>
+        <table class="keys">
+          <tr><td><kbd>W</kbd> <kbd>↑</kbd></td><td>Accelerate · <b>double-tap = BOOST</b></td></tr>
+          <tr><td><kbd>N</kbd></td><td>Boost (nitro) straight away</td></tr>
+          <tr><td><kbd>S</kbd> <kbd>↓</kbd></td><td>Brake / reverse</td></tr>
+          <tr><td><kbd>A</kbd><kbd>D</kbd> <kbd>←</kbd><kbd>→</kbd></td><td>Steer</td></tr>
+          <tr><td><kbd>Space</kbd></td><td>Handbrake (initiate drift)</td></tr>
+          <tr><td><kbd>C</kbd> / <kbd>1-5</kbd></td><td>Change camera</td></tr>
+          <tr><td><kbd>T</kbd></td><td>Reset onto track</td></tr>
+          <tr><td><kbd>P</kbd> / <kbd>Esc</kbd></td><td>Pause</td></tr>
+          <tr><td><kbd>R</kbd></td><td>Restart race</td></tr>
+          <tr><td><kbd>M</kbd></td><td>Toggle music</td></tr>
+        </table>
+        <h3>Mobile</h3>
+        <p>Steer with the <b>◀ ▶</b> buttons, hold the tall <b>ACCEL</b> pedal (double-tap it to boost), use the small pedal to <b>brake</b> and tap <b>DRIFT</b> for the handbrake. The round bottle button also triggers the boost. Multi-touch is supported.</p>
+      </div>
+      <div>
+        <h3>Drifting</h3>
+        <ul>
+          <li>Turn in, then <b>floor the throttle</b> mid-corner to kick the rear out.</li>
+          <li>Tap <b>Space</b> / <b>DRIFT</b> to flick the car sideways at speed.</li>
+          <li>Faster and more sideways angle = more points.</li>
+          <li>Every ~1.6 s of one continuous drift raises the multiplier (up to ×8).</li>
+          <li>Points are banked when you straighten out. <b>Hitting a wall or car loses the combo.</b></li>
+        </ul>
+        <h3>Gas &amp; boost</h3>
+        <ul>
+          <li>Drive over the glowing <b>green fuel icons</b> on the road to fill your gas tank. Rivals can grab them too.</li>
+          <li><b>Double-tap ACCEL</b> to boost until the gas runs out. Brake to cancel.</li>
+          <li>Passing a rival shows a <b>position notification</b>.</li>
+        </ul>
+        <h3>Race</h3>
+        <p>Complete 3 laps before time runs out. Finishing position adds a bonus to your score.</p>
+      </div>
+    </div>
+    <button id="btn-how-close" class="btn primary">GOT IT</button>
+  </div>
+</section>
+
+<!-- ============ Pause ============ -->
+<section id="pause" class="overlay hidden">
+  <div class="card">
+    <h2>PAUSED</h2>
+    <div class="menu-grid">
+      <button id="btn-resume" class="btn primary">RESUME</button>
+      <button id="btn-restart" class="btn">RESTART</button>
+      <button id="btn-pause-how" class="btn">CONTROLS</button>
+      <button id="btn-quit" class="btn">MAIN MENU</button>
+    </div>
+    <div class="opts">
+      <label class="chk"><input id="opt-music2" type="checkbox" checked><span>Music</span></label>
+      <label class="chk"><input id="opt-sfx2" type="checkbox" checked><span>Sound FX</span></label>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Results / game over ============ -->
+<section id="results" class="overlay hidden">
+  <div class="card wide">
+    <div class="record hidden" id="r-record">★ NEW BEST SCORE ★</div>
+    <h2 id="r-title">RACE COMPLETE</h2>
+    <p id="r-reason" class="tag"></p>
+    <div class="res-grid">
+      <div><span class="lbl">POSITION</span><b id="r-pos">1 / 6</b></div>
+      <div><span class="lbl">FINAL SCORE</span><b id="r-score">0</b></div>
+      <div><span class="lbl">BEST DRIFT</span><b id="r-bestdrift">0</b></div>
+      <div><span class="lbl">RACE TIME</span><b id="r-time">00:00.00</b></div>
+      <div><span class="lbl">BEST LAP</span><b id="r-bestlap">--:--.--</b></div>
+    </div>
+    <div class="menu-grid two">
+      <button id="btn-again" class="btn primary">RACE AGAIN</button>
+      <button id="btn-menu" class="btn">MAIN MENU</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Loading / error ============ -->
+<section id="loading">
+  <div class="logo big"><span>NEON</span><span class="accent">DRIFT</span></div>
+  <div class="bar"><div id="load-bar"></div></div>
+  <div id="load-text">Starting engine…</div>
+</section>
+<section id="err" class="overlay hidden">
+  <div class="card">
+    <h2>COULDN'T START</h2>
+    <p id="err-text" class="tag"></p>
+    <p class="tag">Try a recent Chrome, Edge, Firefox or Safari with hardware acceleration enabled.</p>
+  </div>
+</section>
+
+<noscript><div style="position:fixed;inset:0;display:grid;place-items:center;background:#05060d;color:#fff;font-family:sans-serif">This game needs JavaScript.</div></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
